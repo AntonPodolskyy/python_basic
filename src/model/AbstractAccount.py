@@ -15,8 +15,8 @@ from src.model.UserData import UserData
 class AbstractAccount(ABC):
     user: UserData
     currency: Currency
-    account_id: uuid.UUID = field(default_factory=uuid.uuid4)
-    status: AccountStatus = AccountStatus.ACTIVE
+    account_id: str = field(default_factory=lambda: uuid.uuid4().hex[-4:])
+    _status: AccountStatus = field(default=AccountStatus.ACTIVE, repr=True)
     _balance: Decimal = field(default=Decimal("0"), repr=False)
 
     def __init__(self,
@@ -28,18 +28,18 @@ class AbstractAccount(ABC):
             raise InvalidOperationError("user must be an instance of UserData")
         self.user = user
         if account_id is None or account_id == "":
-            self.account_id = uuid.uuid4()
+            self.account_id = uuid.uuid4().hex[-4:]
         else:
-            self.account_id = account_id
+            if not isinstance(account_id, uuid.UUID):
+                raise InvalidOperationError("account_id must be UUID")
+            self.account_id = str(account_id)
         self.status = status
         self._balance = balance
         self.__post_init__()
 
     def __post_init__(self):
-        if not isinstance(self.account_id, uuid.UUID):
-            raise InvalidOperationError("account_id must be UUID")
-        if not isinstance(self.status, AccountStatus):
-            raise InvalidOperationError("status must be an AccountStatus value")
+        if not isinstance(self.account_id, str) or not self.account_id:
+            raise InvalidOperationError("account_id must be a non-empty string")
         try:
             self._balance = Decimal(str(self._balance))
         except (InvalidOperation, ValueError, TypeError):
@@ -47,12 +47,21 @@ class AbstractAccount(ABC):
         if not self._balance.is_finite() or self._balance < 0:
             raise InvalidOperationError("balance must be finite and non-negative")
 
+    @property
+    def status(self) -> AccountStatus:
+        return self._status
+
+    @status.setter
+    def status(self, value: AccountStatus):
+        if not isinstance(value, AccountStatus):
+            raise InvalidOperationError("status must be an AccountStatus value")
+        self._status = value
+
     def __str__(self):
-        account_number = str(self.account_id)
         return (
             f"BankAccount("
             f"client={self.user.user_name} {self.user.user_surname}, "
-            f"number=...{account_number[-4:]}, "
+            f"number={str(self.account_id)[-4:]}, "
             f"status={self.status.name}, "
             f"balance={self.balance} {self.currency.value}"
             f")"
@@ -66,8 +75,8 @@ class AbstractAccount(ABC):
     def deposit(
         self,
         amount: float,
-        user_id: int,
         currency: Currency | None = None,
+        user_id: int | None = None,
     ):
         raise NotImplementedError
 
@@ -75,13 +84,16 @@ class AbstractAccount(ABC):
     def withdraw(
         self,
         amount: float,
-        user_id: int,
         currency: Currency | None = None,
+        user_id: int | None = None,
     ):
         raise NotImplementedError
 
     @abstractmethod
-    def get_account_info(self):
+    def get_account_info(
+            self,
+            user_id: int | None = None
+    ):
         raise NotImplementedError
 
     def validate_account_is_active(self):
@@ -90,6 +102,9 @@ class AbstractAccount(ABC):
 
         if self.status == AccountStatus.CLOSED:
             raise AccountClosedError('User account is closed')
+
+        if self.status != AccountStatus.ACTIVE:
+            raise InvalidOperationError('Account status does not allow operations')
 
     @staticmethod
     def validate_amount(amount) -> Decimal:
@@ -101,6 +116,9 @@ class AbstractAccount(ABC):
             raise InvalidOperationError("amount must be greater than zero")
         return amount
 
-    def validate_access(self, user_id: int):
-        if user_id != self.user.user_id:
+    def validate_access(
+            self,
+            user_id: int | None = None
+    ):
+        if user_id is not None and user_id != self.user.user_id:
             raise InvalidOperationError("Invalid operation")

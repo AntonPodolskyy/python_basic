@@ -28,8 +28,8 @@ class BankAccount(AbstractAccount):
     def deposit(
         self,
         amount: float,
-        user_id: int,
         currency: Currency | None = None,
+        user_id: int | None = None,
     ):
         self.validate_access(user_id)
         self.validate_account_is_active()
@@ -40,8 +40,8 @@ class BankAccount(AbstractAccount):
     def withdraw(
         self,
         amount: float,
-        user_id: int,
         currency: Currency | None = None,
+        user_id: int | None = None,
     ):
         self.validate_access(user_id)
         self.validate_account_is_active()
@@ -52,7 +52,10 @@ class BankAccount(AbstractAccount):
             raise InsufficientFundsError("Insufficient funds on balance")
         self._balance -= amount
 
-    def get_account_info(self, user_id: int = None):
+    def get_account_info(
+            self,
+            user_id: int | None = None
+    ):
         self.validate_access(user_id)
         return {"account_id": str(self.account_id),
                 "user": f"{self.user.user_name} {self.user.user_surname}",
